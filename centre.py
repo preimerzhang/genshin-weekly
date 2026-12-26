@@ -8,6 +8,7 @@ from PyQt5.QtWidgets import (QApplication, QTabWidget, QWidget, QVBoxLayout, QCo
     QSpinBox, QPushButton, QFileDialog, QMessageBox, QProgressBar, QListWidget, QFrame)
 from weekly import entries, transfers, state, quiet_at
 from workbench import panel, row, text, btn, weeklabel
+from research import board, notebook
 from focus import Focus, stats, snapshot, read_backup, restore
 from themes import THEMES
 
@@ -71,7 +72,7 @@ class Centre:
             self.focus_ui(c,stamp,paused)
 
     def centre(self):
-        d,b=panel(self,'学习中心',850,660)
+        d,b=panel(self,'学习中心',1050,680)
         tabs=QTabWidget()
         tabs.setStyleSheet('QTabWidget::pane{background:white;border:1px solid '+THEMES[self.theme_key].line+
             ';border-radius:12px;} QTabBar::tab{padding:9px 13px;border:none;background:transparent;} QTabBar::tab:selected{background:white;'
@@ -169,9 +170,11 @@ class Centre:
             if not s['sessions']:
                 log.addItem('这一周还没有专注记录。')
 
+        board(self,tabs,page)
+        notebook(self,tabs,page)
         backup=page(tabs,'备份与恢复')
         backup.addWidget(text('保存一份完整的本地数据','logo'))
-        backup.addWidget(text('备份包含任务、专注、阅读、草稿、课表和偏好设置。文件是未加密的 JSON，请妥善保管。不会复制插画、论文附件或 Windows 自启项。'))
+        backup.addWidget(text('备份包含任务、专注、阅读、灵感、组会、草稿、课表和偏好设置。文件是未加密的 JSON，请妥善保管。不会复制插画、论文附件或 Windows 自启项。'))
         backup.addWidget(text('恢复前会检查格式并显示数量。确认后会先在数据目录保存一份恢复前快照，再整体替换数据。请先结束计时。'))
 
         def export():
@@ -194,7 +197,7 @@ class Centre:
                 return
             try:
                 data=read_backup(name)
-                desc=f"备份有 {len(data['tasks'])} 项任务、{len(data['notes'])} 条阅读和 {len(data.get('sessions',[]))} 次专注。确认替换当前全部数据？"
+                desc=f"备份有 {len(data['tasks'])} 项任务、{len(data['notes'])} 条阅读、{len(data.get('memos',[]))} 条灵感或组会记录和 {len(data.get('sessions',[]))} 次专注。确认替换当前全部数据？"
                 if QMessageBox.question(d,'确认恢复',desc,QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:
                     return
                 before=restore(self.st,data)
@@ -206,6 +209,7 @@ class Centre:
         row(backup,btn('导出备份',export,'main'),btn('从文件恢复',load),None)
         backup.addStretch()
         row(b,text('统计周  ·  '+weeklabel(self.week)),None,btn('关闭',d.accept))
+        tabs.currentChanged.connect(lambda _:render())
         self.focus_ui=update
         mins.valueChanged.connect(self.show_focus)
         self.show_focus()

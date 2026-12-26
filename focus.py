@@ -7,7 +7,7 @@ from uuid import uuid4
 from planner import day, mon
 from weekly import entries, state, transfers
 
-SCHEMA = 12
+SCHEMA = 13
 
 
 def stats(data, week):
@@ -63,6 +63,16 @@ def validate(data):
         valid(all(isinstance(r.get(k,''),str) for k in
                   ('problem','method','evidence','limits','tts','thought')))
         valid(r.get('task') is None or isinstance(r['task'],str))
+    valid(isinstance(data.get('memos',[]),list))
+    for memo in data.get('memos',[]):
+        valid(isinstance(memo,dict) and all(isinstance(memo.get(k),str) for k in
+              ('title','day','id','body','kind')) and isinstance(memo.get('paper',''),str))
+        day(memo['day'])
+    import re
+    for note in data['notes']:
+        if 'zkey' in note:
+            valid(isinstance(note['zkey'],str) and re.fullmatch('[A-Z0-9]{8}',note['zkey']))
+        valid(isinstance(note.get('doi',''),str))
     return data
 
 

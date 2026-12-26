@@ -10,7 +10,8 @@ root=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root))
 from planner import Store,item
 from weekly import quiet_at
-import centre
+import centre, research
+from PyQt5.QtWidgets import QLineEdit,QListWidget,QComboBox,QPlainTextEdit
 app=QApplication([])
 app.setStyle('Fusion')
 app.setQuitOnLastWindowClosed(False)
@@ -42,7 +43,46 @@ def inspect():
         tabs.setCurrentIndex(1)
         shot(d,'statistics')
         tabs.setCurrentIndex(2)
-        assert d.findChild(QTabWidget).currentWidget()
+        board=tabs.currentWidget()
+        assert any(x.count()==1 for x in board.findChildren(QListWidget))
+        tabs.setCurrentIndex(3)
+        book=tabs.currentWidget()
+        book.findChild(QComboBox).setCurrentIndex(1)
+        def run_nested(fn):
+            def handle():
+                dlg=app.activeModalWidget()
+                try:
+                    fn(dlg)
+                except BaseException:
+                    errors.append(traceback.format_exc())
+                    dlg.reject()
+            QTimer.singleShot(55,handle)
+        def memo(dlg):
+            dlg.findChild(QLineEdit).setText('讨论选题')
+            dlg.findChild(QPlainTextEdit).setPlainText('再核查一项基线')
+            button(dlg,'保存')
+        run_nested(memo)
+        button(book,'＋ 新建')
+        assert len(st.data['memos'])==1
+        run_nested(lambda dlg:button(dlg,'确认添加'))
+        button(book,'加入计划')
+        assert len(Store(Path(tmp)).data['tasks'])==2
+        assert st.data['notes'][0]['stage']=='待读'
+        shot(d,'meeting')
+        tabs.setCurrentIndex(2)
+        shot(d,'board')
+        def receive(dlg,path,done):
+            done([dict(zkey='ABCDEFGH',title='Test paper',doi='',source='',year='')])
+        def select_paper(dlg):
+            run_nested(lambda dialog:button(dialog,'保存记录'))
+            button(dlg,'填写阅读记录')
+        with patch.object(research,'zotero',receive),patch('workbench.panel',hidden):
+            run_nested(select_paper)
+            button(board,'从 Zotero 选择')
+        assert st.data['notes'][-1]['zkey']=='ABCDEFGH'
+        assert st.data['notes'][-1]['stage']=='待读'
+        tabs.setCurrentIndex(4)
+
         tabs.setCurrentIndex(0)
         shot(d,'clock')
     except BaseException:
@@ -53,6 +93,7 @@ def inspect():
 with tempfile.TemporaryDirectory() as tmp,patch('duck_sound.winsound.PlaySound'):
     st=Store(Path(tmp))
     st.data['tasks']=[item(date.today(),'读论文')]
+    st.data['notes']=[dict(id='1',day=str(date.today()),title='服务组合中的局部重规划',stage='待读',decision='待判断',field='方向 C')]
     st.save()
     w=Window(st,True)
     w.setAttribute(Qt.WA_DontShowOnScreen)
@@ -65,6 +106,7 @@ with tempfile.TemporaryDirectory() as tmp,patch('duck_sound.winsound.PlaySound')
         dlg.setAttribute(Qt.WA_DontShowOnScreen)
         return dlg,b
     centre.panel=hidden
+    research.panel=hidden
     QTimer.singleShot(80,inspect)
     w.centre()
     assert not errors,errors

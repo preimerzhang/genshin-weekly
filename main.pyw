@@ -174,7 +174,7 @@ class Window(Centre,Workspace,QMainWindow):
         super().__init__()
         self.st=store;self.test=test;self.today=date.today();self.week=mon(self.today);self.pick=-1
         self.dragging=False
-        self.setWindowTitle(APP+'  ·  周计划  v1.2.0');self.setMinimumSize(640,510)
+        self.setWindowTitle(APP+'  ·  周计划  v1.3.0');self.setMinimumSize(640,510)
         self._prior_max=False;self._wide=False;self._animate_next=False
         self.resize(1010,min(820,QApplication.primaryScreen().availableGeometry().height()-65))
         root=QWidget();root.setObjectName('base');self.setCentralWidget(root)

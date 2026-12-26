@@ -311,10 +311,12 @@ class Workspace:
         d.exec_()
         d.deleteLater()
 
-    def edit_reading(self,parent,record,task):
+    def edit_reading(self,parent,record,task,seed=None):
         d,b = panel(parent,'编辑阅读记录' if record else '新增阅读记录',710,725,
                     '只需填写题名。阅读进度请按实际情况选择，自己的思考会同步到周报草稿。')
-        r = record or {}
+        r = {**(seed or {}), **(record or {})}
+        if seed:
+            r.update({k:seed[k] for k in ('zkey','doi','source','year') if seed.get(k)})
         title = QLineEdit(r.get('title',''))
         title.setPlaceholderText('论文题名或简称')
         title.setClearButtonEnabled(True)
