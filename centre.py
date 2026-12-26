@@ -8,6 +8,7 @@ from PyQt5.QtWidgets import (QApplication, QTabWidget, QWidget, QVBoxLayout, QCo
     QSpinBox, QPushButton, QFileDialog, QMessageBox, QProgressBar, QListWidget, QFrame)
 from weekly import entries, transfers, state, quiet_at
 from workbench import panel, row, text, btn, weeklabel
+from growth import dashboard
 from research import board, notebook
 from focus import Focus, stats, snapshot, read_backup, restore
 from themes import THEMES
@@ -42,7 +43,7 @@ class Centre:
         if not clock.duration:
             return
         clock.last=None
-        record=clock.record(date.today(),self.theme_key)
+        record=clock.record(date.today(),self.st.data.get('theme','ganyu'))
         if record:
             self.st.data.setdefault('sessions',[]).append(record)
             if not self.save():
@@ -172,6 +173,7 @@ class Centre:
 
         board(self,tabs,page)
         notebook(self,tabs,page)
+        dashboard(self,tabs,page)
         backup=page(tabs,'备份与恢复')
         backup.addWidget(text('保存一份完整的本地数据','logo'))
         backup.addWidget(text('备份包含任务、专注、阅读、灵感、组会、草稿、课表和偏好设置。文件是未加密的 JSON，请妥善保管。不会复制插画、论文附件或 Windows 自启项。'))
@@ -221,6 +223,7 @@ class Centre:
 
     def reload_preferences(self):
         cfg=self.st.data
+        self.desk.placed=False
         self.motion_enabled=cfg.get('motion',True)
         key=cfg.get('theme','ganyu')
         self.apply_theme(key if key in THEMES else 'ganyu')

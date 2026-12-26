@@ -11,7 +11,7 @@ sys.path.insert(0,str(root))
 from planner import Store,item
 from weekly import quiet_at
 import centre, research
-from PyQt5.QtWidgets import QLineEdit,QListWidget,QComboBox,QPlainTextEdit
+from PyQt5.QtWidgets import QCheckBox,QLineEdit,QListWidget,QComboBox,QPlainTextEdit
 app=QApplication([])
 app.setStyle('Fusion')
 app.setQuitOnLastWindowClosed(False)
@@ -82,6 +82,38 @@ def inspect():
         assert st.data['notes'][-1]['zkey']=='ABCDEFGH'
         assert st.data['notes'][-1]['stage']=='待读'
         tabs.setCurrentIndex(4)
+        page=tabs.currentWidget()
+        toggles={x.text():x for x in page.findChildren(QCheckBox)}
+        toggles['显示桌面挂件'].click()
+        assert w.desk.isVisible()
+        assert '读论文' in w.desk.next.text()
+        shot(w.desk,'widget')
+        toggles['隐藏任务标题'].click()
+        assert '读论文' not in w.desk.next.text() and not w.desk.next.toolTip()
+        with patch('growth.quiet_at',return_value=[True]):
+            w.sync_widget()
+            assert not w.desk.isVisible()
+        w.sync_widget()
+        toggles['置顶'].click()
+        assert w.desk.pin
+        w.desk.remember()
+        w.desk.close()
+        saved=Store(Path(tmp)).data['widget']
+        assert saved['enabled'] and saved['private'] and saved['pin']
+        assert saved['pos']==[w.desk.x(),w.desk.y()]
+        reopened=Window(Store(Path(tmp)),True)
+        assert reopened.desk.isVisible() and reopened.desk.pin
+        assert not reopened.desk.next.toolTip() and '已隐藏' in reopened.desk.next.text()
+        reopened.widget_clock.stop()
+        reopened.desk.close()
+        reopened.close()
+        reopened.deleteLater()
+        w.sync_widget()
+        assert w.desk.isVisible() and not w.desk.next.toolTip()
+        shot(d,'growth')
+        toggles['显示桌面挂件'].click()
+        assert not w.desk.isVisible()
+        tabs.setCurrentIndex(5)
 
         tabs.setCurrentIndex(0)
         shot(d,'clock')
@@ -111,5 +143,9 @@ with tempfile.TemporaryDirectory() as tmp,patch('duck_sound.winsound.PlaySound')
     w.centre()
     assert not errors,errors
     assert not st.data['tasks'][0]['done']
+    w.mark(st.data['tasks'][0],True)
+    assert Store(Path(tmp)).data['tasks'][0]['done_theme']==w.theme_key
+    w.mark(st.data['tasks'][0],False)
+    assert 'done_theme' not in Store(Path(tmp)).data['tasks'][0]
     w.close()
 print('Learning centre OK')

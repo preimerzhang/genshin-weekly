@@ -7,7 +7,7 @@ from uuid import uuid4
 from planner import day, mon
 from weekly import entries, state, transfers
 
-SCHEMA = 13
+SCHEMA = 14
 
 
 def stats(data, week):
@@ -73,6 +73,11 @@ def validate(data):
         if 'zkey' in note:
             valid(isinstance(note['zkey'],str) and re.fullmatch('[A-Z0-9]{8}',note['zkey']))
         valid(isinstance(note.get('doi',''),str))
+    cfg=data.get('widget',{})
+    valid(isinstance(cfg,dict) and all(type(cfg.get(k,False)) is bool for k in ('enabled','pin','private')))
+    if 'pos' in cfg:
+        valid(isinstance(cfg['pos'],list) and len(cfg['pos'])==2 and
+              all(type(x) is int and abs(x)<1000000 for x in cfg['pos']))
     return data
 
 

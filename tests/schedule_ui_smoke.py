@@ -66,7 +66,13 @@ with tempfile.TemporaryDirectory() as tmp, patch.object(duck_sound.winsound,'Pla
     QTimer.singleShot(60,edit)
     w.edit()
     assert not errors,errors
-    assert len(Store(Path(tmp)).data['tasks'])==7
+    saved=Store(Path(tmp)).data['tasks']
+    assert len(saved)==7
+    assert not any(t.get('done_theme') for t in saved[3:])
+    w.mark(store.data['tasks'][3], True)
+    assert Store(Path(tmp)).data['tasks'][3]['done_theme']==w.theme_key
+    w.mark(store.data['tasks'][3], False)
+    assert 'done_theme' not in Store(Path(tmp)).data['tasks'][3]
     QTest.qWait(50)
     screenshot(w,'week')
     w.resize(640,510)

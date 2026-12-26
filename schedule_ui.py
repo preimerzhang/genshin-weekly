@@ -7,6 +7,7 @@ from PyQt5.QtWidgets import (
     QLabel, QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QVBoxLayout
 )
 from planner import day, item, mon
+from growth import credit
 from weekly import state, transfers, task_order
 from workbench import btn, datebox, panel, row, text
 from schedule import REPEATS, deadline_info, occurrences, removable_future, reposition, revise
@@ -197,6 +198,9 @@ def edit_task(host, task=None):
             updated = revise(host.st.data['tasks'],task,val,rule.currentText(),until.date().toPyDate())
         except ValueError as error:
             return QMessageBox.warning(dlg,'请检查计划',str(error))
+        first = updated[host.st.data['tasks'].index(task)] if task else updated[len(host.st.data['tasks'])]
+        first['done'] = bool(task and task['done'])
+        credit(first,done.isChecked(),host.theme_key)
         host.st.data['tasks'] = updated
         if not host.save():
             dlg.reject()

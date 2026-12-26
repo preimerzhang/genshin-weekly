@@ -1,6 +1,7 @@
 import sys, os, time, re, winreg, traceback
 from planner import *
 from centre import Centre
+from growth import Desk, credit
 from workbench import Workspace
 from studio import DUCK, Tick, rail, svg_image
 from duck_sound import DuckSound
@@ -174,7 +175,7 @@ class Window(Centre,Workspace,QMainWindow):
         super().__init__()
         self.st=store;self.test=test;self.today=date.today();self.week=mon(self.today);self.pick=-1
         self.dragging=False
-        self.setWindowTitle(APP+'  ·  周计划  v1.3.0');self.setMinimumSize(640,510)
+        self.setWindowTitle(APP+'  ·  周计划  v1.4.0');self.setMinimumSize(640,510)
         self._prior_max=False;self._wide=False;self._animate_next=False
         self.resize(1010,min(820,QApplication.primaryScreen().availableGeometry().height()-65))
         root=QWidget();root.setObjectName('base');self.setCentralWidget(root)
@@ -249,9 +250,18 @@ class Window(Centre,Workspace,QMainWindow):
         self.hiddenOnce=False;self.popup=None
         if not test:self.tray.show()
         self.update_quiet(datetime.now())
+        self.desk=Desk(self)
+        self.sync_widget()
+        self.widget_clock=QTimer(self)
+        self.widget_clock.timeout.connect(self.sync_widget)
+        self.widget_clock.start(1000)
         self.clock=QTimer(self);self.clock.timeout.connect(self.tick)
         if not test:self.clock.start(30000)
         self.refresh()
+    def sync_widget(self):
+        if hasattr(self,'desk'):
+            self.desk.sync()
+
     def open_search(self):
         if not self.filters.isHidden() and self.sender() is self.find_btn:
             self.clear_search()
@@ -564,10 +574,11 @@ class Window(Centre,Workspace,QMainWindow):
         if pos:QTimer.singleShot(0,lambda:self.scroll.verticalScrollBar().setValue(pos))
         cfg=self.st.data
         self.sync_audio()
+        self.sync_widget()
         self.status.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         self.status.setText(('提醒  '+'  ·  '.join('%02d:00'%i for i in range(cfg['start'],cfg['end'],5)) if cfg['enabled'] else '已关闭提醒')+'     |     '+('随登录启动' if not self.test and boot() else '手动启动')+'     |     本地保存')
     def mark(self,t,v):
-        t['done']=v
+        credit(t,v,self.theme_key)
         self._animate_next=self.save() and self.motion_enabled
         self.refresh(True)
     def calendar(self):
