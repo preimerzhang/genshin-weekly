@@ -11,6 +11,7 @@ from PyQt5.QtWidgets import (QPushButton, QCheckBox, QWidget, QFrame, QLabel,
 from weekly import quiet_at
 
 SYMBOLS = {
+    'centre':'M12 5a8 8 0 1 0 .01 0M9 2h6M12 9v4l3 2M18 6l2-2',
     'week':'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M7 3v4m10-4v4M3 10h18M8 15l3 3 5-5',
     'book':'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14',
     'report':'M5 3h10l4 4v14H5ZM15 3v5h4M9 11h6m-6 4h6',
@@ -150,7 +151,7 @@ def rail(host, folder):
             if symbol=='speaker':
                 host.sound_button=bt
     group('我的一周',[
-        ('周计划','week',lambda:host.jump(0)),('阅读记录','book',host.reading),
+        ('周计划','week',lambda:host.jump(0)),('学习中心','centre',host.centre),('阅读记录','book',host.reading),
         ('周报汇总','report',host.report),('任务结转','carry',host.rollover)])
     group('计划文件',[
         ('导入计划','in',host.importer),('导出本周','out',host.output),

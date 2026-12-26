@@ -111,6 +111,8 @@ class Store:
             self.data.update(data)
         self.saved=deepcopy(self.data)
     def save(self):
+        from focus import SCHEMA
+        self.data['schema']=max(self.data.get('schema',11),SCHEMA)
         tmp=None
         try:
             with tempfile.NamedTemporaryFile(dir=self.folder,delete=False,mode='w',encoding='utf8') as f:

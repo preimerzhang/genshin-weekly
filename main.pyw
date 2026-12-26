@@ -1,5 +1,6 @@
 import sys, os, time, re, winreg, traceback
 from planner import *
+from centre import Centre
 from workbench import Workspace
 from studio import DUCK, Tick, rail, svg_image
 from duck_sound import DuckSound
@@ -168,12 +169,12 @@ class Banner(QWidget):
         if n and n==total:caption=f'全部完成  {n} / {total}'
         ink(dx+length+14,y+9,caption,13,t.strong,True)
 
-class Window(Workspace,QMainWindow):
+class Window(Centre,Workspace,QMainWindow):
     def __init__(self,store,test=False):
         super().__init__()
         self.st=store;self.test=test;self.today=date.today();self.week=mon(self.today);self.pick=-1
         self.dragging=False
-        self.setWindowTitle(APP+'  ·  周计划  v1.1.0');self.setMinimumSize(640,510)
+        self.setWindowTitle(APP+'  ·  周计划  v1.2.0');self.setMinimumSize(640,510)
         self._prior_max=False;self._wide=False;self._animate_next=False
         self.resize(1010,min(820,QApplication.primaryScreen().availableGeometry().height()-65))
         root=QWidget();root.setObjectName('base');self.setCentralWidget(root)
@@ -224,8 +225,10 @@ class Window(Workspace,QMainWindow):
             bt.setCheckable(True);bt.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed)
             h.addWidget(bt,1);self.days.append(bt)
         self.scroll=QScrollArea();self.scroll.setWidgetResizable(True);self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff);b.addWidget(self.scroll,1)
-        h=row(b);self.status=label('','dayCount');h.addWidget(self.status);h.addStretch()
+        h=row(b);self.status=label('','dayCount');h.addWidget(self.status,1)
         self.audio_state=button('',self.audio_settings,'link')
+        self.init_centre()
+        h.addWidget(self.focus_btn)
         h.addWidget(self.audio_state)
         self.screen_btn=button('全屏',self.toggle_screen,'link')
         self.screen_btn.setToolTip('F11 切换全屏，Esc 退出全屏')
@@ -240,6 +243,7 @@ class Window(Workspace,QMainWindow):
         self.adjust_layout()
         self.tray=QSystemTrayIcon(self.windowIcon(),self);m=QMenu(self)
         m.addAction('打开周计划',self.front);m.addAction('提醒设置',self.showSettings);m.addSeparator();m.addAction('退出原神周记',QApplication.quit)
+        m.insertAction(m.actions()[1],QAction('学习中心',self,triggered=self.centre))
         self.tray.setContextMenu(m);self.tray.setToolTip(APP+' · 双击打开周计划')
         self.tray.activated.connect(lambda reason:self.front() if reason in (QSystemTrayIcon.Trigger,QSystemTrayIcon.DoubleClick) else None)
         self.hiddenOnce=False;self.popup=None
@@ -308,7 +312,7 @@ class Window(Workspace,QMainWindow):
         self.screen_btn.setToolTip('F11 切换全屏，Esc 返回。Ctrl+T 查看今天。')
 
         for widget in self.nav:
-            widget.setFixedHeight(34 if compact and self.height()<570 else 32 if short else 38 if self.height()<770 else 42)
+            widget.setFixedHeight(30 if compact and self.height()<570 else 30 if short else 35 if self.height()<770 else 40)
         self.content_layout.setContentsMargins(14 if narrow else 22,12 if short else 18,14 if narrow else 22,7)
         self.content_layout.setSpacing(7 if short else 11)
         self.banner.setFixedHeight(122 if short else 157 if narrow else 176 if self.height()<860 else 192)
@@ -560,6 +564,7 @@ class Window(Workspace,QMainWindow):
         if pos:QTimer.singleShot(0,lambda:self.scroll.verticalScrollBar().setValue(pos))
         cfg=self.st.data
         self.sync_audio()
+        self.status.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         self.status.setText(('提醒  '+'  ·  '.join('%02d:00'%i for i in range(cfg['start'],cfg['end'],5)) if cfg['enabled'] else '已关闭提醒')+'     |     '+('随登录启动' if not self.test and boot() else '手动启动')+'     |     本地保存')
     def mark(self,t,v):
         t['done']=v
