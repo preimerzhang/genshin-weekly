@@ -32,7 +32,16 @@ def parse(s,anchor):
         if not d or not title.strip():skipped.append(title[:45]);return
         if re.match(r'^(?:【弹性】|\[弹性\]|弹性[：:])',title):mode='弹性'
         title=re.sub(r'^(?:【[必弹][做性]】|\[(?:必做|弹性)\]|(?:必做|弹性)[：:])\s*','',title).strip()
-        if title:out.append(item(d,title,mode,done))
+        deadline=None
+        m=re.search(r'\s*【截止 (\d{4}-\d{2}-\d{2})】$',title)
+        if m:
+            deadline=day(m[1])
+            title=title[:m.start()].strip()
+        if title:
+            task=item(d,title,mode,done)
+            if deadline:
+                task['deadline']=str(deadline)
+            out.append(task)
     for raw in s.splitlines():
         line=raw.strip().lstrip('\ufeff')
         if line.startswith('#'):
@@ -70,7 +79,14 @@ def export(tasks,all_tasks=None):
     moved=transfers(tasks if all_tasks is None else all_tasks)
     history=[f"- {t['day']} 【{state(t,moved)}】 {t['title']}" for t in tasks if not t['done'] and state(t,moved)]
     tasks=[t for t in tasks if t['done'] or not state(t,moved)]
-    return '\n'.join('- [{}] {} 【{}】 {}'.format('x' if t['done'] else ' ',t['day'],t['kind'],t['title']) for t in sorted(tasks,key=lambda t:t['day']))+('\n\n## 结转与暂缓记录\n'+'\n'.join(history) if history else '')
+    lines=[]
+    for t in sorted(tasks,key=lambda t:t['day']):
+        mark='x' if t['done'] else ' '
+        suffix=f" 【截止 {t['deadline']}】" if t.get('deadline') else ''
+        lines.append(f"- [{mark}] {t['day']} 【{t['kind']}】 {t['title']}{suffix}")
+    if history:
+        lines += ['', '## 结转与暂缓记录', *history]
+    return '\n'.join(lines)
 def due(now,config):
     start=config['start']*60
     minute=now.hour*60+now.minute
@@ -109,4 +125,3 @@ class Store:
             self.data=deepcopy(self.saved);raise
         finally:
             if tmp and Path(tmp).exists():Path(tmp).unlink()
-

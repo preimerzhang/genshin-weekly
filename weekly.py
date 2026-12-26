@@ -12,9 +12,13 @@ DECISIONS = ('待判断', '值得精读', '补充查证', '暂不跟进')
 WD = '一二三四五六日'
 
 
+def task_order(t):
+    return t['day'], t.get('position', 10**9), t.get('kind') == '弹性'
+
+
 def entries(items, week):
     return sorted((t for t in items if mon(day(t['day'])) == week),
-                  key=lambda t: (t['day'], t.get('kind') == '弹性'))
+                  key=task_order)
 
 
 def transfers(tasks):
@@ -47,6 +51,8 @@ def carry(tasks, choices, week):
             if key(new) in known:
                 raise ValueError(f"{target} 已有同名任务「{t['title']}」。请调整日期或保留原状。")
             new['origin'] = uid
+            if t.get('deadline'):
+                new['deadline'] = t['deadline']
             if previous:
                 new['origin_state'] = previous
             known.add(key(new))
@@ -76,6 +82,10 @@ def undo_carry(tasks, notes, pairs):
             raise ValueError(f"「{copy['title']}」已完成。如需撤回，请先取消完成勾选。")
         # The original ID and date stay in place. Keep edits and reading links.
         source.update(title=copy['title'], kind=copy['kind'])
+        if copy.get('deadline'):
+            source['deadline'] = copy['deadline']
+        else:
+            source.pop('deadline', None)
         if copy.get('origin_state'):
             source['disposition'] = copy['origin_state']
         result.remove(copy)
@@ -146,5 +156,8 @@ def quiet_at(now, config):
 
 def waiting(tasks, today):
     moved = transfers(tasks)
-    return [t for t in entries(tasks, mon(today)) if t['day'] <= str(today) and not state(t,moved)]
-
+    soon = str(today + timedelta(days=1))
+    week = str(mon(today))
+    current = [t for t in tasks if not state(t, moved) and (
+        week <= t['day'] <= str(today) or (t.get('deadline') and t['deadline'] <= soon))]
+    return sorted(current, key=lambda t: (t.get('deadline') or '9999-12-31', t['kind'] != '必做', task_order(t)))

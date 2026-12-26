@@ -4,7 +4,9 @@ from workbench import Workspace
 from studio import DUCK, Tick, rail, svg_image
 from duck_sound import DuckSound
 from weekly import quiet_at
-from weekly import state, transfers
+from weekly import state, transfers, task_order
+from schedule import deadline_info
+from schedule_ui import DayButton, Grip, MonthView, TaskRow, edit_task
 from themes import THEMES, Gallery, art, paint_art
 from string import Template
 from PyQt5.QtCore import *
@@ -170,7 +172,8 @@ class Window(Workspace,QMainWindow):
     def __init__(self,store,test=False):
         super().__init__()
         self.st=store;self.test=test;self.today=date.today();self.week=mon(self.today);self.pick=-1
-        self.setWindowTitle(APP+'  ·  周计划');self.setMinimumSize(640,510)
+        self.dragging=False
+        self.setWindowTitle(APP+'  ·  周计划  v1.1.0');self.setMinimumSize(640,510)
         self._prior_max=False;self._wide=False;self._animate_next=False
         self.resize(1010,min(820,QApplication.primaryScreen().availableGeometry().height()-65))
         root=QWidget();root.setObjectName('base');self.setCentralWidget(root)
@@ -187,8 +190,14 @@ class Window(Workspace,QMainWindow):
         if not isinstance(key,str) or key not in THEMES or art(key).isNull():
             key=next((k for k in THEMES if not art(k).isNull()),'ganyu')
         self.apply_theme(key)
-        h=row(b);h.addWidget(button('‹  上一周',lambda:self.jump(-1),'small'))
-        h.addWidget(button('本周',lambda:self.jump(0),'small'));h.addWidget(button('下一周  ›',lambda:self.jump(1),'small'))
+        h=row(b);h.setSpacing(6)
+        self.prev_btn=button('‹  上一周',lambda:self.jump(-1),'small')
+        self.next_btn=button('下一周  ›',lambda:self.jump(1),'small')
+        h.addWidget(self.prev_btn)
+        h.addWidget(button('本周',lambda:self.jump(0),'small'));h.addWidget(self.next_btn)
+        self.month_btn=button('月历',self.calendar,'small')
+        self.month_btn.setToolTip('月历与课表  Ctrl+M')
+        h.addWidget(self.month_btn)
         self.find_btn=button('搜索',self.open_search,'small')
         self.find_btn.setToolTip('查找任务  Ctrl+F')
         h.addWidget(self.find_btn)
@@ -211,7 +220,7 @@ class Window(Workspace,QMainWindow):
         self.filters.hide();b.addWidget(self.filters)
         h=row(b);h.setSpacing(6);self.days=[]
         for i in range(-1,7):
-            bt=button('',lambda i=i:self.select(i),'day')
+            bt=DayButton(self,i)
             bt.setCheckable(True);bt.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed)
             h.addWidget(bt,1);self.days.append(bt)
         self.scroll=QScrollArea();self.scroll.setWidgetResizable(True);self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff);b.addWidget(self.scroll,1)
@@ -222,7 +231,7 @@ class Window(Workspace,QMainWindow):
         self.screen_btn.setToolTip('F11 切换全屏，Esc 退出全屏')
         h.addWidget(self.screen_btn)
         for seq,fn in [('F11',self.toggle_screen),('Ctrl+F',self.open_search),
-                       ('Ctrl+N',self.edit),('Ctrl+T',self.show_today),('Esc',self.escape_view)]:
+                       ('Ctrl+M',self.calendar),('Ctrl+N',self.edit),('Ctrl+T',self.show_today),('Esc',self.escape_view)]:
             sc=QShortcut(QKeySequence(seq),self)
             sc.activated.connect(fn)
         self.motion_enabled=store.data.get('motion',True)
@@ -286,6 +295,10 @@ class Window(Workspace,QMainWindow):
         short=self.height()<680
         narrow=self.width()<930
         compact=self.width()<775 or self.height()<570
+        self.prev_btn.setText('‹' if self.width()<855 else '‹  上一周')
+        self.next_btn.setText('›' if self.width()<855 else '下一周  ›')
+        self.prev_btn.setToolTip('上一周')
+        self.next_btn.setToolTip('下一周')
         self.sidebar.setFixedWidth(62 if compact else 158 if narrow else 184)
         for title in self.sidebar.findChildren(QLabel):
             if title.objectName() in ('railTitle','logo'):
@@ -443,7 +456,7 @@ class Window(Workspace,QMainWindow):
     def jump(self,n):
         self.week=self.week+timedelta(7*n) if n else mon(date.today());self.select(-1)
     def weekly(self):
-        return sorted([t for t in self.st.data['tasks'] if mon(day(t['day']))==self.week],key=lambda t:(t['day'],t['kind']!='必做'))
+        return sorted([t for t in self.st.data['tasks'] if mon(day(t['day']))==self.week],key=task_order)
     def refresh(self,keep=False):
         pos=self.scroll.verticalScrollBar().value() if keep else 0
         tasks=self.weekly();done=sum(t['done'] for t in tasks)
@@ -462,7 +475,7 @@ class Window(Workspace,QMainWindow):
             now=(i>=0 and d==date.today())
             if bt.property('today')!=now:
                 bt.setProperty('today',now);bt.style().unpolish(bt);bt.style().polish(bt)
-            bt.setToolTip('全部任务' if i<0 else f'{d}   {count} 项任务')
+            bt.setToolTip('全部任务' if i<0 else f'{d}   {count} 项任务  ·  拖到这里改期')
         pane=QWidget();pane.setObjectName('items');b=box(pane,2,7)
         moved=transfers(self.st.data["tasks"])
         subset=[x for x in tasks if (self.pick<0 or day(x['day']).weekday()==self.pick) and not(self.pending.isChecked() and state(x,moved))]
@@ -497,8 +510,9 @@ class Window(Workspace,QMainWindow):
             else:
                 divider=QFrame();divider.setObjectName('divider');divider.setFixedHeight(1)
                 group_layout.addWidget(divider)
-            card=QFrame();card.setObjectName('taskRow');h=QHBoxLayout(card);h.setContentsMargins(10,8,8,8);h.setSpacing(10)
+            card=TaskRow(self,t);card.setObjectName('taskRow');h=QHBoxLayout(card);h.setContentsMargins(6,8,6,8);h.setSpacing(6)
             disposition=state(t,moved) if not t['done'] else ''
+            if not disposition and not t['done']:h.addWidget(Grip(self,t))
             cb=Tick(self);cb.setChecked(t['done']);cb.setCursor(Qt.PointingHandCursor);cb.setAccessibleName(t['title']);cb.setToolTip('勾选完成，再点取消')
             cb.clicked.connect(lambda v,t=t:self.mark(t,v));h.addWidget(cb)
             if disposition:
@@ -511,7 +525,18 @@ class Window(Workspace,QMainWindow):
             title=label(display,'taskDone' if t['done'] else 'taskPast' if disposition else 'taskName',True)
             title.setToolTip(t['title'])
             title.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
-            title.setTextInteractionFlags(Qt.TextSelectableByMouse);h.addWidget(title,1)
+            title.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            body=QVBoxLayout()
+            body.setSpacing(2)
+            body.addWidget(title)
+            due_text,color=deadline_info(t,date.today()) if not disposition else ('','')
+            detail='   ·   '.join(x for x in [t.get('cycle'),due_text] if x)
+            if detail:
+                badge=label(detail,'dayCount',True)
+                badge.setToolTip('截止日期  '+t['deadline'] if due_text else '独立的重复任务')
+                if color:badge.setStyleSheet('font-weight:bold;color:'+color)
+                body.addWidget(badge)
+            h.addLayout(body,1)
             if t['id'] in moved:
                 h.addWidget(button('撤回结转',lambda uid=t['id'],child=moved[t['id']]['id']:self.recall(uid,child),'link'))
             elif t.get('origin') and not t['done']:
@@ -540,35 +565,14 @@ class Window(Workspace,QMainWindow):
         t['done']=v
         self._animate_next=self.save() and self.motion_enabled
         self.refresh(True)
+    def calendar(self):
+        dlg=MonthView(self)
+        dlg.exec_()
+        dlg.deleteLater()
+
     def edit(self,t=None):
-        dlg,b=modal(self,'编辑任务' if t else '添加任务')
-        dt=day(t['day']) if t else self.week+timedelta(self.pick if self.pick>=0 else date.today().weekday() if mon(date.today())==self.week else 0)
-        inp=QPlainTextEdit();inp.setMaximumHeight(105);inp.setPlaceholderText('例如，复习数理统计，整理第一章错题')
-        if t:inp.setPlainText(t['title'])
-        b.addWidget(inp);h=row(b);dtp=QDateEdit(QDate(dt.year,dt.month,dt.day));dtp.setCalendarPopup(True);dtp.setDisplayFormat('yyyy-MM-dd ddd');h.addWidget(dtp,1)
-        kind=QComboBox();kind.addItems(['必做','弹性']);h.addWidget(kind)
-        if t:kind.setCurrentText(t['kind'])
-        c=QCheckBox('已经完成');c.setChecked(bool(t and t['done']));b.addWidget(c)
-        def store():
-            msg=' '.join(inp.toPlainText().splitlines()).strip()
-            if not msg:return QMessageBox.warning(dlg,'缺少内容','先写下任务内容。')
-            val=item(dtp.date().toPyDate(),msg,kind.currentText(),c.isChecked())
-            if any(key(v)==key(val) and v is not t for v in self.st.data['tasks']):return QMessageBox.information(dlg,'任务已存在','这一天已有相同内容的任务。')
-            if t and t.get('origin'):
-                source=next((v for v in self.st.data['tasks'] if v['id']==t['origin']),None)
-                if source and mon(day(val['day']))<=mon(day(source['day'])):
-                    return QMessageBox.warning(dlg,'请调整日期','结转任务需安排在原任务所在周之后。')
-            if t:val['id']=t['id'];t.update(val)
-            else:self.st.data['tasks'].append(val)
-            if not self.save():
-                dlg.reject();self.refresh(True);return
-            dlg.accept();self.week=mon(day(val['day']));self.pending.setChecked(False);self.clear_search();self.select(-1)
-        def remove():
-            if QMessageBox.question(dlg,'删除这一项',('删除后原周的任务将恢复待办，阅读记录保留。确定删除吗？' if t.get('origin') else '确定删除这项任务？关联的阅读记录将保留。'),QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes:
-                self.st.data['tasks'].remove(t);self.save();dlg.accept();self.refresh()
-        h=row(b)
-        if t:h.addWidget(button('删除',remove,'danger'))
-        h.addStretch();h.addWidget(button('取消',dlg.reject));h.addWidget(button('保存',store,'main'));inp.setFocus();dlg.exec_()
+        edit_task(self,t)
+
     def importer(self):
         dlg,b=modal(self,'导入周计划',640)
         b.addWidget(label('打开 Codex 生成的 Markdown，或直接粘贴内容。只写星期时，按当前选中的周识别。','hint',True))
@@ -624,7 +628,7 @@ class Window(Workspace,QMainWindow):
         times=label('','hint');b.addWidget(times)
         def hint():times.setText('  ·  '.join('%02d:00'%i for i in range(start.value(),end.value(),5)) or '停止时间须晚于开始时间')
         start.valueChanged.connect(hint);end.valueChanged.connect(hint);hint()
-        b.addWidget(label('只提醒本周截至今天未完成的任务。休眠或错过多个时段后，在提醒时间内只补最近一次。关窗口后仍在托盘运行，右键托盘图标可退出。','hint',True))
+        b.addWidget(label('提醒本周截至今天的待办，以及所有逾期、今天或明天截止的待办。休眠或错过多个时段后，在提醒时间内只补最近一次。关窗口后仍在托盘运行，右键托盘图标可退出。','hint',True))
         def apply():
             if end.value()<=start.value():return QMessageBox.warning(dlg,APP,'请调整提醒时间。')
             try:
@@ -637,6 +641,7 @@ class Window(Workspace,QMainWindow):
             self.refresh();dlg.accept()
         h=row(b);h.addWidget(button('预览弹窗',lambda:self.notify(True)));h.addStretch();h.addWidget(button('取消',dlg.reject));h.addWidget(button('保存设置',apply,'main'));dlg.exec_()
     def tick(self):
+        if self.dragging:return
         now=datetime.now();cfg=self.st.data
         if self.today!=now.date():
             if self.week==mon(self.today):self.week=mon(now.date());self.pick=-1
@@ -654,7 +659,7 @@ class Window(Workspace,QMainWindow):
         if self.popup:
             try:self.popup.close();self.popup.deleteLater();self.popup=None
             except RuntimeError:pass
-        current=reminders(self.st.data['tasks'],date.today());current.sort(key=lambda t:(t['kind']!='必做',t['day']))
+        current=reminders(self.st.data['tasks'],date.today())
         pop=QDialog(QApplication.activeModalWidget() or self,Qt.Tool|Qt.WindowStaysOnTopHint|Qt.WindowCloseButtonHint)
         if not preview or self.test:self.popup=pop
         pop.setWindowTitle(APP+(' · 预览' if preview else ' · 计划提醒'));pop.setFixedWidth(405)
@@ -662,14 +667,22 @@ class Window(Workspace,QMainWindow):
         pic=QLabel();pic.setObjectName('reminderArt');pic.setPixmap(self.banner.pix.scaledToWidth(373,Qt.SmoothTransformation));b.addWidget(pic)
         b.addWidget(label(f'还有 {len(current)} 项计划待完成' if current else '今天的计划都处理好了','big'))
         for t in current[:3]:
-            b.addWidget(label('·  '+t['title'][:39]+('…' if len(t['title'])>39 else ''),'',True))
+            desc,color=deadline_info(t,date.today())
+            entry=label((desc+'  ·  ' if desc else '·  ')+t['title'][:39]+('…' if len(t['title'])>39 else ''),'',True)
+            if color:entry.setStyleSheet('color:'+color)
+            b.addWidget(entry)
         def later():
             if not preview:
                 self.st.data['snooze']=time.time()+900;self.save()
             pop.close()
         def showlist():
             pop.close()
-            if not preview:self.clear_search();self.jump(0);self.pending.setChecked(True);self.front()
+            if not preview:
+                self.clear_search()
+                self.week=mon(day(current[0]['day'])) if current else mon(date.today())
+                self.select(-1)
+                self.pending.setChecked(True)
+                self.front()
         h=row(b);h.addWidget(button('15 分钟后提醒',later));h.addWidget(button('知道了',pop.close));h.addWidget(button('看计划',showlist,'main'))
         if date.today().weekday()==6 and current and not preview:
             def weekend():
@@ -724,4 +737,3 @@ if __name__=='__main__':
             assert not app.windowIcon().isNull()
             assert w.grab().width()>0
     else:run()
-
